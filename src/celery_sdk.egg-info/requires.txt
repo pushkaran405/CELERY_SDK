@@ -1,0 +1,10 @@
+celery<6,>=5.3
+
+[monitoring]
+flower<3,>=2
+
+[redis]
+celery[redis]<6,>=5.3
+
+[test]
+pytest>=7

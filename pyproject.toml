@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "celery-sdk"
+version = "0.1.0"
+description = "Shared Celery configuration for Python services"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "celery>=5.3,<6",
+]
+
+[project.optional-dependencies]
+redis = [
+    "celery[redis]>=5.3,<6",
+]
+monitoring = [
+    "flower>=2,<3",
+]
+test = [
+    "pytest>=7",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
