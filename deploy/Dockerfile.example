@@ -1,0 +1,14 @@
+# One image per project; the same image runs every worker profile.
+FROM python:3.12-slim AS base
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt "celery-sdk[scheduler,metrics]"
+COPY . .
+RUN useradd -r -u 10001 app && chown -R app /app
+USER app
+ENV CELERY_SDK_APP=myproject.celery_app:sdk
+# Liveness: worker touches this file on every heartbeat.
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["celery-sdk", "healthcheck", "--max-age", "90"]
+ENTRYPOINT ["celery-sdk"]
+CMD ["worker", "--profile", "default"]

@@ -1,39 +1,20 @@
+"""Plain-Celery entry points (kept for backwards compatibility with 0.1)."""
+from __future__ import annotations
+
 from celery import Celery
 
+from celery_sdk._conf import build_conf
 from celery_sdk.config import CelerySDKConfig
 from celery_sdk.task import SDKTask
 
 
 def create_app(config: CelerySDKConfig) -> Celery:
-    app = Celery(
-        f"celery_sdk.{config.namespace}",
-        broker=config.broker_url,
-        backend=config.result_backend,
-        task_cls=SDKTask,
-    )
-    app.conf.update(
-        task_default_queue=f"{config.namespace}.default",
-        task_serializer="json",
-        accept_content=["json"],
-        result_serializer="json",
-        result_expires=config.result_expires_seconds,
-        enable_utc=True,
-        timezone="UTC",
-        broker_connection_timeout=config.broker_connection_timeout_seconds,
-        broker_connection_retry=True,
-        broker_connection_retry_on_startup=True,
-        task_publish_retry=True,
-        task_publish_retry_policy={
-            "max_retries": 3,
-            "interval_start": 0,
-            "interval_step": 0.2,
-            "interval_max": 1.0,
-        },
-        task_track_started=True,
-        task_send_sent_event=True,
-        worker_send_task_events=True,
-        worker_prefetch_multiplier=1,
-    )
+    """A configured Celery app without the registry (prefer :class:`celery_sdk.SDK`)."""
+    app = Celery(f"celery_sdk.{config.namespace}", task_cls=SDKTask)
+    app.conf.update(build_conf(config))
+    app.conf.broker_url = config.broker_url
+    if config.result_backend:
+        app.conf.result_backend = config.result_backend
     return app
 
 

@@ -1,0 +1,42 @@
+# Shared platform + one project. Copy the project block per project.
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "/etc/redis/redis.conf"]
+    volumes: ["./redis.conf.example:/etc/redis/redis.conf:ro", "redis-data:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s }
+
+  # ONE scheduler for the whole platform (needs only manifests, no project code).
+  scheduler:
+    image: celery-sdk:latest
+    command: ["scheduler", "-m", "/manifests/billing.json", "-m", "/manifests/ai.json"]
+    environment: &platform
+      CELERY_SDK_NAMESPACE: platform
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_SDK_SCHEDULER: redbeat
+    volumes: ["./manifests:/manifests:ro"]
+    depends_on: [redis]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 128M } } }
+
+  billing-light:
+    image: billing:latest
+    command: ["worker", "--profile", "light", "--metrics-port", "9100"]
+    environment: { <<: *platform, CELERY_SDK_NAMESPACE: billing, CELERY_SDK_APP: celery_app:sdk }
+    depends_on: [redis]
+    restart: unless-stopped
+
+  billing-ml:                      # heavy profile: scale to 0 when idle (see keda example)
+    image: billing:latest
+    command: ["worker", "--profile", "ml", "--metrics-port", "9101"]
+    environment: { <<: *platform, CELERY_SDK_NAMESPACE: billing, CELERY_SDK_APP: celery_app:sdk }
+    depends_on: [redis]
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 4G } } }
+
+  flower:
+    image: mher/flower:2.0
+    command: ["celery", "--broker=redis://redis:6379/0", "flower", "--basic_auth=${FLOWER_USER}:${FLOWER_PASS}"]
+    ports: ["127.0.0.1:5555:5555"]
+
+volumes: { redis-data: {} }

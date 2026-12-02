@@ -1,0 +1,9 @@
+# Broker Redis: persistence on, never evict queued work.
+appendonly yes
+appendfsync everysec
+maxmemory 1gb
+maxmemory-policy noeviction     # evicting a queue key silently drops tasks
+timeout 0
+tcp-keepalive 60
+# Per-project ACL users (restrict to the project's queue keys; test with your Celery/kombu version):
+# user billing on >CHANGE_ME ~billing.* ~unacked* ~_kombu* ~celery-task-meta-* ~celery* &* +@all -@dangerous

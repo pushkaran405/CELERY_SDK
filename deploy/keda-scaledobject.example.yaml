@@ -1,0 +1,16 @@
+# Scale the heavy ML worker on queue depth, down to zero when idle.
+# Get the exact Redis list keys with:  celery-sdk queues --app myproject.celery_app:sdk
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: billing-ml }
+spec:
+  scaleTargetRef: { name: billing-ml }
+  minReplicaCount: 0
+  maxReplicaCount: 6
+  cooldownPeriod: 300
+  triggers:
+    - type: redis
+      metadata: { address: redis:6379, listName: billing.ml, listLength: "5" }
+    # Priority sub-queues are separate lists; add one trigger per key printed by `celery-sdk queues`.
+    - type: redis
+      metadata: { address: redis:6379, listName: "billing.ml\x06\x163", listLength: "5" }

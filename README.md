@@ -1,135 +1,80 @@
-# Celery SDK
+# celery-sdk
 
-A small Python SDK for consistent Celery app configuration across projects. The
-target deployment shares a broker and infrastructure, not a worker process:
-each project keeps its task code, dependencies, release cycle, queue, and worker
-container independent. The SDK configures Celery and provides task defaults; it
-does not provision Redis, deploy containers, or replace project-level
-observability and operations.
+One Celery platform SDK for every project: shared broker, one scheduler, per-project images, and
+worker **profiles** so heavy ML workers scale independently of light I/O workers.
 
-## Architecture
-
-```text
-Project API -> shared Redis broker -> project-specific queue
-                                      -> that project's worker container
 ```
-
-For example, `billing` publishes to `billing.default`, and only the billing
-worker consumes that queue. Queue namespacing helps keep workloads observable
-and separated, but is not a security boundary. Restrict broker network access
-and credentials as well. The reference targets a shared Redis broker; the SDK
-also accepts RabbitMQ URLs supported by Celery.
+API (any project) ──SDKClient / HTTP gateway──▶  shared broker  ──▶ <project>.<queue>
+                                                       ├─▶ light profile   (threads, N=50)
+                                                       ├─▶ ml profile      (prefork, memory-capped, scale on depth)
+platform scheduler (1 process, leader-elected, no project code) ──▶ publishes by name from manifests
+```
 
 ## Install
-
-Install the SDK into each Python project that publishes or executes Celery
-tasks:
-
-```shell
-pip install ".[redis,monitoring]"
+```bash
+pip install "celery-sdk[scheduler,metrics]"        # worker side
+pip install celery-sdk                              # publish-only side (API)
+pip install "celery-sdk[gateway]"                   # HTTP gateway for non-Python callers
 ```
 
-The `redis` extra installs Celery's Redis transport; `monitoring` installs
-Flower. RabbitMQ transport support is provided by Celery's Kombu dependency.
-
-## Configure a project
-
-Set `CELERY_BROKER_URL` and a unique `CELERY_SDK_NAMESPACE` for each project.
-For example, use `billing` for one project and `analytics` for another. Set
-`CELERY_RESULT_BACKEND` only if that project needs to retrieve task results.
-Keep credentials in deployment secrets, not source control. Optional settings
-are `CELERY_RESULT_EXPIRES_SECONDS` (default `86400`) and
-`CELERY_BROKER_CONNECTION_TIMEOUT_SECONDS` (default `5`).
-
+## Quick start
 ```python
-# billing/celery_app.py
-from celery_sdk import CelerySDKConfig, create_app
+# myproject/celery_app.py
+from celery_sdk import SDK, Priority, Retry
 
-app = create_app(CelerySDKConfig.from_env())
+sdk = SDK.from_env("billing")          # CELERY_BROKER_URL required
+app = sdk.app                          # plain Celery app
 
+sdk.profile("light", ["default", "emails"], pool="threads", concurrency=50)
+sdk.profile("ml", ["ml"], concurrency=2, max_memory_mb=3072, max_tasks_per_child=50)
 
-@app.task(name="billing.reconcile")
-def reconcile(account_id: str) -> None:
-    ...
+@sdk.task("billing.charge", priority=Priority.CRITICAL, time_limit=60,
+          retry=Retry.transient(max_retries=5), idempotency_key=lambda order_id, **_: order_id)
+def charge(order_id, amount_cents): ...
+
+@sdk.periodic(cron="0 2 * * *", time_limit=1800)
+def nightly_reconcile(): ...
 ```
-
-An API can publish a task by its stable task name:
-
+```bash
+celery-sdk topology --app myproject.celery_app:sdk --strict   # CI gate
+celery-sdk worker   --app myproject.celery_app:sdk --profile ml --metrics-port 9101
+celery-sdk manifest --app myproject.celery_app:sdk -o manifests/billing.json
+celery-sdk scheduler -m manifests/billing.json -m manifests/ai.json   # ONE for the platform
+```
+Publishing from an API **without importing task code**:
 ```python
-app.send_task("billing.reconcile", args=["account-123"])
+from celery_sdk import SDKClient
+client = SDKClient.from_env(["manifests/billing.json"])
+handle = client.send("billing.charge", ["o-1", 4200], priority="critical")
+client.status(handle.task_id)          # {state: queued|running|retrying|succeeded|failed|cancelled, ...}
 ```
 
-The SDK's `SDKTask` base provides bounded defaults for explicit `self.retry()`
-calls (three retries, 60 seconds apart) and emits retry/failure log records
-without including task arguments. It does not automatically retry every
-exception. Retry only transient failures, and make tasks idempotent before
-enabling late acknowledgements or automatic retries.
+## What it guarantees
+| Concern | Behaviour |
+|---|---|
+| Dead queues | `topology` (and `worker` start-up) **fails** if any task/schedule routes to a queue no profile consumes |
+| Duplicate runs | time limits are required with `acks_late`; Redis visibility timeout is derived from the longest limit; `idempotency_key` guards side effects |
+| Retries | only transient errors (`TransientError`, `ConnectionError`, `TimeoutError`) with backoff + jitter; domain errors fail once |
+| Failed work | exhausted tasks go to a capped Redis-stream DLQ (secrets redacted); `celery-sdk dlq list/replay/purge` |
+| Scheduling | RedBeat leader lock (failover ≤ 60 s); schedules above 1 run / 5 min must be acknowledged with `high_frequency=True` |
+| Isolation | queues are `<namespace>.<name>`; task names must start with `<namespace>.`; tasks never leak between apps in one process |
+| Secrets | URLs are excluded from `repr`; `celery-sdk config` masks passwords; TLS options supported |
+| Priorities | `Priority.CRITICAL..LOW` mapped correctly for Redis (lower first) and RabbitMQ (higher first) |
+| Observability | Prometheus (`celery_sdk_task_total`, `_duration_seconds`, `_queue_wait_seconds`, `_queue_depth`), JSON logs with correlation IDs (never task args), worker liveness file, `doctor` |
 
-Run the billing worker in its own container, with the billing task module
-available in that container's image:
+## Configuration (environment)
+`CELERY_SDK_NAMESPACE`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_SDK_STATE_REDIS_URL`,
+`CELERY_SDK_KEY_PREFIX`, `CELERY_SDK_ACKS_LATE`, `CELERY_SDK_DEFAULT_TIME_LIMIT_SECONDS` (default 600; `none` disables),
+`CELERY_SDK_DEFAULT_SOFT_TIME_LIMIT_SECONDS` (540), `CELERY_SDK_VISIBILITY_TIMEOUT_SECONDS`, `CELERY_SDK_SSL_*`,
+`CELERY_SDK_TIMEZONE`, `CELERY_SDK_SCHEDULER` (`auto|redbeat|default`), `CELERY_SDK_METRICS_PORT`, `CELERY_SDK_LOG_JSON`,
+`CELERY_SDK_ENFORCE_TASK_PREFIX`, `CELERY_SDK_DLQ_*`, `CELERY_SDK_GATEWAY_KEYS` (see `docs/OPERATIONS.md`).
 
-```shell
-celery -A billing.celery_app:app worker --queues billing.default --concurrency 1
-```
+## Known limits (read these)
+- Hard/soft time limits work only in the **prefork** pool; thread/gevent pools need client-side timeouts (topology warns).
+- Redis is a single point of failure on one VM; use persistence (`deploy/redis.conf.example`) and backups, or move to managed Redis/RabbitMQ.
+- Celery's Redis **result** backend has no key prefix; use a separate DB number for results.
+- `queued` status also covers unknown/expired task IDs (Celery cannot distinguish them).
+- Per-project Redis ACLs and `key_prefix` isolation are not a hard security boundary; test ACL patterns with your Celery/kombu versions.
+- Kafka is intentionally outside the SDK (consume events, then enqueue SDK tasks).
 
-Build and deploy each project's worker image from that project's code and
-dependencies. Set CPU, memory, and concurrency limits per container based on
-measured workload. In particular, ML tasks may need different resource limits
-from ordinary background jobs. Configure task-level time limits for the task
-types you run; there is no safe universal limit for ML workloads.
-
-Check broker reachability from the same environment where the project runs:
-
-```shell
-python -c "from billing.celery_app import app; from celery_sdk import check_broker_connection; check_broker_connection(app); print('Broker connected')"
-```
-
-The check raises the connection error if the broker is unavailable. It checks
-broker reachability, not worker health or task execution. Monitor workers and
-queues separately (for example with Flower and application metrics).
-
-The app factory sets JSON-only task serialization, UTC, task events, started
-state tracking, one-message worker prefetch, broker startup retry, and a
-one-day result expiry. Tasks are acknowledged before execution by default.
-Late acknowledgements can improve redelivery after worker loss, but can
-duplicate side effects; enable them only for idempotent task handlers and
-understand the broker's redelivery behavior.
-
-## Rollout
-
-The reference proposal suggests a phased migration:
-
-1. **Stabilize:** consolidate duplicate broker/worker services, cap logs, and
-   add resource limits. A temporary combined worker can be a bridge for a small
-   number of projects, but couples their dependencies and deployments.
-2. **Target model:** use this SDK for common configuration, one shared broker,
-   and one queue plus dedicated worker container per project. Migrate custom
-   polling jobs one project at a time, preserving their processing logic.
-3. **Scale from measurements:** move heavy or latency-sensitive workers to
-   dedicated capacity, or adopt a managed/high-availability broker, when
-   workload and uptime requirements justify the cost.
-
-Staging can use the same architecture at low concurrency and without
-high-availability components. Production should monitor queue depth, wait time,
-task duration and failures, worker health, and host resource usage. Redis on a
-single VM is a single point of failure; plan broker persistence, backups, and
-availability according to the environment's recovery requirements.
-
-If periodic jobs are needed, run one scheduler for the shared platform only
-when its deployment can safely discover and publish all scheduled tasks.
-Otherwise retain project schedulers during migration and consolidate after
-their ownership and failure behavior are clear.
-
-## Language support
-
-Celery workers execute Python tasks. This package is a Python SDK, not a
-language-neutral broker protocol. Non-Python services should publish through an
-authenticated API owned by a Python service rather than publishing raw Celery
-messages directly.
-
-## Development
-
-```shell
-pip install -e ".[test]"
-pytest
-```
+See `docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`, `docs/MIGRATION.md`, `deploy/`, `examples/`.

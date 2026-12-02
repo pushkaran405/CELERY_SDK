@@ -4,27 +4,38 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "celery-sdk"
-version = "0.1.0"
-description = "Shared Celery configuration for Python services"
+version = "0.2.0"
+description = "Production-grade shared Celery platform SDK: queue/profile registry, reliability defaults, DLQ, idempotency, single-leader scheduling, metrics and a publish-only client"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "celery>=5.3,<6",
+    "redis>=4.5",
 ]
 
 [project.optional-dependencies]
-redis = [
-    "celery[redis]>=5.3,<6",
-]
-monitoring = [
+scheduler = ["celery-redbeat>=2.2"]
+metrics = ["prometheus-client>=0.19"]
+gateway = ["fastapi>=0.100", "uvicorn>=0.23"]
+monitoring = ["flower>=2,<3"]
+all = [
+    "celery-redbeat>=2.2",
+    "prometheus-client>=0.19",
+    "fastapi>=0.100",
+    "uvicorn>=0.23",
     "flower>=2,<3",
 ]
-test = [
-    "pytest>=7",
-]
+test = ["pytest>=7", "fakeredis>=2.20", "httpx>=0.24", "celery-redbeat>=2.2", "prometheus-client>=0.19", "fastapi>=0.100"]
+
+[project.scripts]
+celery-sdk = "celery_sdk.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+celery_sdk = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
