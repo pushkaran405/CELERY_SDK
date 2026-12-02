@@ -135,14 +135,14 @@ def test_redact_nested():
 def test_idempotency_skips_duplicates(sdk):
     runs = []
 
-    @sdk.task("billing.charge", idempotency_key=lambda order_id: order_id)
-    def charge(order_id):
+    @sdk.task("billing.charge", idempotency_key=lambda order_id, *_, **__: order_id)
+    def charge(order_id, amount_cents):
         runs.append(order_id)
         return "charged"
 
-    assert charge.delay("o1").get() == "charged"
-    assert charge.delay("o1").get() == {"status": "duplicate_skipped"}
-    assert charge.delay("o2").get() == "charged"
+    assert charge.delay("o1", 4200).get() == "charged"
+    assert charge.delay("o1", 4200).get() == {"status": "duplicate_skipped"}
+    assert charge.delay("o2", 1500).get() == "charged"
     assert runs == ["o1", "o2"]
 
 

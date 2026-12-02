@@ -50,8 +50,14 @@ class SDKClient:
             self.load(manifest)
 
     @classmethod
-    def from_env(cls, manifests: Iterable[Any] = (), **kwargs: Any) -> "SDKClient":
-        return cls(CelerySDKConfig.from_env(), manifests, **kwargs)
+    def from_env(
+        cls,
+        manifests: Iterable[Any] = (),
+        *,
+        namespace: str | None = None,
+        **kwargs: Any,
+    ) -> "SDKClient":
+        return cls(CelerySDKConfig.from_env(namespace=namespace), manifests, **kwargs)
 
     def load(self, manifest: Manifest | str | Mapping[str, Any]) -> None:
         if isinstance(manifest, str):

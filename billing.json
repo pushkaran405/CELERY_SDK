@@ -1,0 +1,61 @@
+{
+  "periodic": {
+    "billing.nightly_reconcile": {
+      "args": [],
+      "cron": "0 2 * * *",
+      "high_frequency": false,
+      "kwargs": {},
+      "priority": "NORMAL",
+      "queue": "billing.default",
+      "task": "billing.nightly_reconcile"
+    }
+  },
+  "profiles": {
+    "default": {
+      "concurrency": 1,
+      "pool": "prefork",
+      "queues": [
+        "billing.default"
+      ]
+    },
+    "light": {
+      "concurrency": 50,
+      "pool": "threads",
+      "queues": [
+        "billing.default",
+        "billing.emails"
+      ]
+    },
+    "ml": {
+      "concurrency": 2,
+      "pool": "prefork",
+      "queues": [
+        "billing.ml"
+      ]
+    }
+  },
+  "project": "billing",
+  "tasks": {
+    "billing.charge": {
+      "priority": "CRITICAL",
+      "queue": "billing.default",
+      "time_limit": 60
+    },
+    "billing.nightly_reconcile": {
+      "priority": "NORMAL",
+      "queue": "billing.default",
+      "time_limit": 1800
+    },
+    "billing.score_invoice": {
+      "priority": "NORMAL",
+      "queue": "billing.ml",
+      "time_limit": 900
+    },
+    "billing.send_receipt": {
+      "priority": "NORMAL",
+      "queue": "billing.emails"
+    }
+  },
+  "timezone": "UTC",
+  "version": 1
+}

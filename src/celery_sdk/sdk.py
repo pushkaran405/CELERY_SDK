@@ -1,7 +1,7 @@
 """The :class:`SDK` facade: one object per project on the shared platform."""
 from __future__ import annotations
 
-import functools
+import inspect
 import logging
 from datetime import timedelta
 from typing import Any, Callable, Mapping
@@ -32,6 +32,36 @@ from celery_sdk.topology import TopologyReport, validate_topology
 _logger = logging.getLogger("celery_sdk")
 
 _UNSET: Any = object()
+
+
+def _named_key_function(
+    func: Callable[..., Any], key_fn: Callable[..., str], bound_task: bool
+) -> Callable[..., str]:
+    """Adapt ``key_fn`` so it always receives the task's parameters *by name*.
+
+    ``lambda order_id, **_: order_id`` then works whether the task is called as
+    ``f("o1", 100)``, ``f(order_id="o1", amount=100)`` or a mix.
+    """
+    signature = inspect.signature(func)
+    names = list(signature.parameters)
+    self_name = names[0] if bound_task and names else None
+
+    def adapter(*args: Any, **kwargs: Any) -> str:
+        try:
+            bound = signature.bind(*(([None] if self_name else []) + list(args)), **kwargs)
+        except TypeError as exc:
+            raise TypeError(f"arguments do not match the task signature: {exc}") from exc
+        named: dict[str, Any] = {}
+        for pname, value in bound.arguments.items():
+            if pname == self_name:
+                continue
+            if signature.parameters[pname].kind is inspect.Parameter.VAR_KEYWORD:
+                named.update(value)
+            else:
+                named[pname] = value
+        return str(key_fn(**named))
+
+    return adapter
 
 
 class SDK:
@@ -200,6 +230,7 @@ class SDK:
 
         def decorator(func: Callable[..., Any]) -> Any:
             task_name = name or f"{self.config.namespace}.{func.__name__}"
+            key_fn = _named_key_function(func, idempotency_key, bind) if idempotency_key else None
             self._check_task_name(task_name)
             self.registry.add_queue(QueueSpec(full_queue))
 
@@ -213,7 +244,7 @@ class SDK:
                 base=SDKTask,
                 queue=full_queue,
                 sdk_dlq=dlq,
-                sdk_idempotency_key=staticmethod(idempotency_key) if idempotency_key else None,
+                sdk_idempotency_key=staticmethod(key_fn) if key_fn else None,
             )
             native = broker_priority(prio, self.config.transport)
             if native is not None:

@@ -29,7 +29,7 @@ sdk.profile("light", ["default", "emails"], pool="threads", concurrency=50)
 sdk.profile("ml", ["ml"], concurrency=2, max_memory_mb=3072, max_tasks_per_child=50)
 
 @sdk.task("billing.charge", priority=Priority.CRITICAL, time_limit=60,
-          retry=Retry.transient(max_retries=5), idempotency_key=lambda order_id, **_: order_id)
+          retry=Retry.transient(max_retries=5), idempotency_key=lambda order_id, *_, **__: order_id)
 def charge(order_id, amount_cents): ...
 
 @sdk.periodic(cron="0 2 * * *", time_limit=1800)
@@ -44,7 +44,7 @@ celery-sdk scheduler -m manifests/billing.json -m manifests/ai.json   # ONE for 
 Publishing from an API **without importing task code**:
 ```python
 from celery_sdk import SDKClient
-client = SDKClient.from_env(["manifests/billing.json"])
+client = SDKClient.from_env(["manifests/billing.json"], namespace="billing")
 handle = client.send("billing.charge", ["o-1", 4200], priority="critical")
 client.status(handle.task_id)          # {state: queued|running|retrying|succeeded|failed|cancelled, ...}
 ```

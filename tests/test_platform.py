@@ -77,6 +77,15 @@ def test_client_strict_mode_and_manifest_conflicts():
     assert client.known_tasks() == ["a.t"]
 
 
+def test_client_from_env_accepts_namespace(monkeypatch):
+    monkeypatch.setenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+    monkeypatch.delenv("CELERY_SDK_NAMESPACE", raising=False)
+
+    client = SDKClient.from_env(namespace="web")
+
+    assert client.config.namespace == "web"
+
+
 def test_manifest_roundtrip_and_validation(tmp_path):
     sdk = SDK(mem_config(), state_client=None)
     sdk.queue("ml")

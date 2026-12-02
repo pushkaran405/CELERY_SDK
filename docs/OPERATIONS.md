@@ -23,6 +23,9 @@ Payloads are redacted by key name (`password`, `token`, `secret`, `authorization
 Set `CELERY_SDK_DLQ_INCLUDE_PAYLOAD=false` for tasks carrying personal data; such records cannot be replayed.
 
 ## Gateway
+Set `CELERY_BROKER_URL` for `SDKClient.from_env`; set `CELERY_SDK_NAMESPACE` unless passing
+`namespace=` explicitly.
+
 ```bash
 export CELERY_SDK_GATEWAY_KEYS='{"crm":{"key_sha256":"<sha256 of key>","tasks":["billing.*"]}}'
 uvicorn --factory mygateway:make_app      # make_app() -> create_gateway_app(SDKClient.from_env([...]), load_callers_from_env())

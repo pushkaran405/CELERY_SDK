@@ -13,7 +13,7 @@ def send_receipt(order_id: str, email: str) -> dict:
     priority=Priority.CRITICAL,
     time_limit=60,
     soft_time_limit=50,
-    idempotency_key=lambda order_id, **_: order_id,  # safe under redelivery
+    idempotency_key=lambda order_id, *_, **__: order_id,  # safe under redelivery
 )
 def charge(order_id: str, amount_cents: int) -> dict:
     return {"order_id": order_id, "charged": amount_cents}
