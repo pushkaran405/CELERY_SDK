@@ -1,0 +1,3 @@
+{ "name": "celery-sdk-bullmq-bridge", "version": "0.1.0", "private": true,
+  "main": "index.js", "scripts": { "start": "node index.js" },
+  "dependencies": { "bullmq": "^5.0.0", "ioredis": "^5.3.0" } }

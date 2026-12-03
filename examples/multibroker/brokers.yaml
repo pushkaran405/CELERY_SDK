@@ -1,0 +1,15 @@
+brokers:
+  redis_main:  {type: redis,    url: "${REDIS_URL}"}
+  rabbit:      {type: rabbitmq, url: "${RABBITMQ_URL}", queue_type: classic}
+  kafka_ev:    {type: kafka,    bootstrap_servers: "${KAFKA_BOOTSTRAP_SERVERS}", group_id: celery-sdk}
+  bull:        {type: bullmq,   endpoint: "${BULLMQ_BRIDGE_URL}", token: "${BRIDGE_TOKEN}", enabled: false}
+routing:
+  default: redis_main
+  failover_on_unknown: false      # ambiguous timeouts never fail over unless you opt in
+  rules:
+    - match: {task: "notify.*"}
+      broker: rabbit
+      fallback: redis_main
+    - match: {task: "reports.*"}
+      broker: redis_main
+      canary: {broker: rabbit, percent: 10}   # stable per job_id

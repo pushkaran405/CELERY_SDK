@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+- Multi-broker layer (`celery_sdk.brokers`): canonical `JobEnvelope`, capability model, adapters for Redis/RabbitMQ via Celery plus native RabbitMQ, Kafka, SQS, BullMQ bridge, memory.
+- `BrokerManager`: rule routing, stable canary, shadow, circuit breaker, opt-in safe failover.
+- `Platform` unified submit API (dedupe, rate limit, outbox), `NativeWorker`, `OutboxRelay`, `EventIngestor`, pluggable `StateStore`.
+- Node.js BullMQ bridge in `bridge/bullmq-bridge`.
+
 ## 0.2.0
 - `SDK` facade: queue/profile/task/periodic registry, topology validation, manifests.
 - Reliability: mandatory time limits with late acks, derived Redis visibility timeout, retry presets,
