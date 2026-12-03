@@ -1,12 +1,26 @@
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
-.pytest_cache/
+
+# Virtual environments
 .venv/
 venv/
+
+# Build distributions
 build/
 dist/
-celerybeat-schedule*
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment files
 .env
 .env.*
 !.env.example
+
+# IDE
+.vscode/
+.idea/

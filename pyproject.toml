@@ -5,19 +5,45 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "celery-sdk"
 version = "0.2.0"
-description = "Production-grade shared Celery platform SDK: queue/profile registry, reliability defaults, DLQ, idempotency, single-leader scheduling, metrics and a publish-only client"
+description = "Production-grade shared Celery platform SDK"
 readme = "README.md"
 requires-python = ">=3.10"
+
 dependencies = [
     "celery>=5.3,<6",
     "redis>=4.5",
 ]
 
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Framework :: Celery",
+    "Operating System :: OS Independent",
+]
+
 [project.optional-dependencies]
-scheduler = ["celery-redbeat>=2.2"]
-metrics = ["prometheus-client>=0.19"]
-gateway = ["fastapi>=0.100", "uvicorn>=0.23"]
-monitoring = ["flower>=2,<3"]
+scheduler = [
+    "celery-redbeat>=2.2",
+]
+
+metrics = [
+    "prometheus-client>=0.19",
+]
+
+gateway = [
+    "fastapi>=0.100",
+    "uvicorn>=0.23",
+]
+
+monitoring = [
+    "flower>=2,<3",
+]
+
 all = [
     "celery-redbeat>=2.2",
     "prometheus-client>=0.19",
@@ -25,10 +51,24 @@ all = [
     "uvicorn>=0.23",
     "flower>=2,<3",
 ]
-test = ["pytest>=7", "fakeredis>=2.20", "httpx>=0.24", "celery-redbeat>=2.2", "prometheus-client>=0.19", "fastapi>=0.100"]
+
+test = [
+    "pytest>=7",
+    "fakeredis>=2.20",
+    "httpx>=0.24",
+    "celery-redbeat>=2.2",
+    "prometheus-client>=0.19",
+    "fastapi>=0.100",
+]
 
 [project.scripts]
 celery-sdk = "celery_sdk.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/pushkaran405/CELERY_SDK"
+Repository = "https://github.com/pushkaran405/CELERY_SDK"
+Documentation = "https://github.com/pushkaran405/CELERY_SDK#readme"
+Issues = "https://github.com/pushkaran405/CELERY_SDK/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
